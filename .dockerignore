@@ -1,0 +1,16 @@
+node_modules
+server/node_modules
+web/node_modules
+web/dist
+data
+.test-data*
+.edge-profile-*
+.tools
+.git
+.gitignore
+docs
+*.zip
+*.tar.gz
+*.log
+.env
+docker-compose.override.yml

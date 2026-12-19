@@ -1,0 +1,17 @@
+{
+  "name": "NavHub 导航",
+  "short_name": "NavHub",
+  "description": "轻量级个人导航面板",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#050914",
+  "theme_color": "#050914",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
