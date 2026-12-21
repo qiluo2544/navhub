@@ -1,0 +1,18 @@
+{
+  "name": "navhub-server",
+  "version": "1.0.2",
+  "description": "NavHub 导航面板后端服务",
+  "private": true,
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "dev": "node --watch index.js",
+    "test": "node --test test/api.test.js"
+  },
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "dependencies": {
+    "express": "4.22.3"
+  }
+}

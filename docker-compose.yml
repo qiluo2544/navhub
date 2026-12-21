@@ -1,0 +1,63 @@
+services:
+  navhub:
+    build:
+      # 构建上下文默认为当前目录；如使用只接收 YAML 的 Compose 面板，可改为源码所在绝对路径。
+      context: .
+      args:
+        # 基础 Node 镜像，可通过 NODE_IMAGE 覆盖为其他镜像源或本地 tag。
+        NODE_IMAGE: "${NODE_IMAGE:-docker.m.daocloud.io/library/node:24-alpine}"
+        # 依赖源，海外网络可改成 https://registry.npmjs.org
+        NPM_REGISTRY: "${NPM_REGISTRY:-https://registry.npmmirror.com}"
+        APK_MIRROR: "${APK_MIRROR:-mirrors.aliyun.com}"
+
+    # 不设置 image，避免 docker compose 启动前尝试从 Docker Hub 拉取 navhub。
+    container_name: navhub
+    restart: unless-stopped
+    init: true
+
+    ports:
+      # 宿主机端口，冲突时改成 "8080:3456" 等，或通过 .env 的 NAVHUB_PORT 配置。
+      - "${NAVHUB_PORT:-3456}:3456"
+
+    environment:
+      - TZ=Asia/Shanghai
+      - PORT=3456
+      - DATA_DIR=/app/data
+      # 首次启动创建的管理员账号。只在数据库第一次初始化时生效，
+      # 之后请在后台修改密码。可在 .env 中覆盖。
+      - ADMIN_USER=${ADMIN_USER:-admin}
+      - ADMIN_PASS=${ADMIN_PASS:-admin123}
+      # 1 = 优先降权为 node 运行（读不到文件时自动回退 root）；0 = 直接 root。
+      - RUN_AS_NODE=${RUN_AS_NODE:-1}
+      # 部署在 Nginx 等反向代理后面时设为 1，登录限流才能拿到真实 IP。
+      - TRUST_PROXY=${TRUST_PROXY:-0}
+
+    volumes:
+      # 数据库和上传图片，默认放在 compose 同级的 ./data，可改为绝对路径。
+      - "${NAVHUB_DATA:-./data}:/app/data"
+      # 挂载 Docker socket：后台「服务发现」可识别本机容器并一键生成卡片，
+      # 首页系统状态板也能显示容器运行数。容器入口脚本会自动处理 socket 组权限。
+      # 若宿主机没有 /var/run/docker.sock，可删除这一行。
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      # 只读挂载宿主机根目录：首页「磁盘」小组件需要读取全部磁盘挂载点与容量。
+      # 不需要时可删除这一行（会自动回退为只显示数据目录所在磁盘）。
+      - /:/host:ro
+
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:'+(process.env.PORT||3456)+'/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+        ]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "2"

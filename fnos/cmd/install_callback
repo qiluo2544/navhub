@@ -1,0 +1,38 @@
+#!/bin/bash
+# 安装/升级完成后：校验安装向导选择的端口并写入 settings.conf（PORT 持久化，供脚本读取）
+
+LOG_FILE="${TRIM_PKGVAR}/install.log"
+
+log_msg() {
+  mkdir -p "${TRIM_PKGVAR}" 2>/dev/null || true
+  echo "$(date '+%Y-%m-%d %H:%M:%S') - $1" >> "${LOG_FILE}"
+}
+
+PORT="${wizard_port:-3456}"
+case "${PORT}" in
+  ''|*[!0-9]*)
+    echo "服务端口不合法：${PORT}" > "${TRIM_TEMP_LOGFILE}"
+    log_msg "ERROR: invalid port '${PORT}'"
+    exit 1
+    ;;
+esac
+if [ "${PORT}" -lt 1024 ] || [ "${PORT}" -gt 65535 ]; then
+  echo "服务端口需在 1024-65535 之间：${PORT}" > "${TRIM_TEMP_LOGFILE}"
+  log_msg "ERROR: port out of range '${PORT}'"
+  exit 1
+fi
+
+mkdir -p "${TRIM_PKGETC}"
+SETTINGS="${TRIM_PKGETC}/settings.conf"
+TMP_SETTINGS="${SETTINGS}.tmp"
+if [ -f "${SETTINGS}" ]; then
+  grep -v '^PORT=' "${SETTINGS}" > "${TMP_SETTINGS}" 2>/dev/null || true
+else
+  : > "${TMP_SETTINGS}"
+fi
+printf 'PORT=%s\n' "${PORT}" >> "${TMP_SETTINGS}"
+mv "${TMP_SETTINGS}" "${SETTINGS}"
+chmod 0644 "${SETTINGS}" 2>/dev/null || true
+
+log_msg "install_callback done: wizard_port=${PORT}"
+exit 0

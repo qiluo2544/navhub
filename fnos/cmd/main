@@ -1,0 +1,139 @@
+#!/bin/bash
+# NavHub fnOS Native 生命周期脚本：启动 / 停止 / 状态检查
+
+export PATH=/var/apps/nodejs_v22/target/bin:$PATH
+
+APP_DIR="${TRIM_APPDEST}/server"
+LOG_FILE="${TRIM_PKGVAR}/info.log"
+PID_FILE="${TRIM_PKGVAR}/navhub.pid"
+# 数据目录使用 config/resource 声明的 data-share（首个路径）；异常时回退到应用数据目录
+DATA_DIR="${TRIM_DATA_SHARE_PATHS%%:*}"
+if [ -z "$DATA_DIR" ]; then
+  DATA_DIR="${TRIM_PKGVAR}/data"
+fi
+
+# 端口优先级：settings.conf 的 PORT > wizard_port > TRIM_SERVICE_PORT > 3456
+if [ -f "${TRIM_PKGETC}/settings.conf" ]; then
+  . "${TRIM_PKGETC}/settings.conf"
+fi
+PORT="${PORT:-${wizard_port:-${TRIM_SERVICE_PORT:-3456}}}"
+case "${PORT}" in
+  ''|*[!0-9]*) PORT=3456 ;;
+esac
+if [ "${PORT}" -lt 1024 ] || [ "${PORT}" -gt 65535 ]; then
+  PORT=3456
+fi
+
+log_msg() {
+  echo "$(date '+%Y-%m-%d %H:%M:%S') - $1" >> "${LOG_FILE}"
+}
+
+check_process() {
+  local pid="$1"
+  [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null
+}
+
+status_app() {
+  if [ -f "${PID_FILE}" ]; then
+    local pid
+    pid="$(head -n 1 "${PID_FILE}" | tr -d '[:space:]')"
+    if check_process "$pid"; then
+      return 0
+    fi
+    rm -f "${PID_FILE}"
+  fi
+  return 1
+}
+
+check_node() {
+  if ! command -v node >/dev/null 2>&1; then
+    echo "未找到 Node.js 运行时，请先在应用中心安装并启用 Node.js v22。" > "${TRIM_TEMP_LOGFILE}"
+    return 1
+  fi
+  node -e "const [a,b]=process.versions.node.split('.').map(Number);process.exit(a>22||(a===22&&b>=13)?0:1)" 2>/dev/null
+  if [ $? -ne 0 ]; then
+    echo "NavHub 需要 Node.js >= 22.13（当前 $(node -v 2>/dev/null)），请先在应用中心更新 Node.js v22 运行时。" > "${TRIM_TEMP_LOGFILE}"
+    return 1
+  fi
+  return 0
+}
+
+start_app() {
+  if status_app; then
+    return 0
+  fi
+
+  if [ ! -f "${APP_DIR}/index.js" ]; then
+    echo "NavHub 程序文件缺失，请重新安装应用。" > "${TRIM_TEMP_LOGFILE}"
+    return 1
+  fi
+
+  check_node || return 1
+
+  mkdir -p "${DATA_DIR}" || {
+    echo "无法创建 NavHub 数据目录：${DATA_DIR}" > "${TRIM_TEMP_LOGFILE}"
+    return 1
+  }
+
+  log_msg "Starting NavHub ${TRIM_APPVER} on port ${PORT}, data=${DATA_DIR}"
+  cd "${APP_DIR}" || return 1
+  DATA_DIR="${DATA_DIR}" PORT="${PORT}" node index.js >> "${LOG_FILE}" 2>&1 &
+  echo "$!" > "${PID_FILE}"
+
+  # 给进程一点启动时间，确认没有立刻退出
+  sleep 1
+  if ! status_app; then
+    log_msg "NavHub exited right after start"
+    echo "NavHub 启动失败，请查看日志：${LOG_FILE}" > "${TRIM_TEMP_LOGFILE}"
+    return 1
+  fi
+  return 0
+}
+
+stop_app() {
+  log_msg "Stopping NavHub..."
+  if [ ! -f "${PID_FILE}" ]; then
+    return 0
+  fi
+
+  local pid
+  pid="$(head -n 1 "${PID_FILE}" | tr -d '[:space:]')"
+  if ! check_process "$pid"; then
+    rm -f "${PID_FILE}"
+    return 0
+  fi
+
+  kill -TERM "$pid" 2>> "${LOG_FILE}"
+  local count=0
+  while check_process "$pid" && [ "$count" -lt 10 ]; do
+    sleep 1
+    count=$((count + 1))
+  done
+
+  if check_process "$pid"; then
+    log_msg "Force killing PID:${pid}"
+    kill -KILL "$pid" 2>> "${LOG_FILE}"
+  fi
+
+  rm -f "${PID_FILE}"
+  return 0
+}
+
+case "$1" in
+  start)
+    start_app || exit 1
+    ;;
+  stop)
+    stop_app
+    ;;
+  status)
+    if status_app; then
+      exit 0
+    fi
+    exit 3
+    ;;
+  *)
+    echo "Unknown command: $1" > "${TRIM_TEMP_LOGFILE}"
+    exit 1
+    ;;
+esac

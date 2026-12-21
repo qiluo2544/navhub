@@ -1,0 +1,16 @@
+node_modules/
+web/node_modules/
+web/dist/
+data/
+.test-data*/
+.edge-profile-*/
+.tools/
+.env
+*.log
+*.zip
+*.tar.gz
+.DS_Store
+Thumbs.db
+fnos/app/server/
+fnos/app/web/
+*.fpk
